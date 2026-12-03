@@ -6,6 +6,16 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.1] - 2026-12-03
+
+### Security
+- **uvicorn 0.54.0 -> 0.55.0** in the backend image; dev/test: httpx2 2.17.0.
+- Current ClusterFuzzLite base image.
+- `pip-audit` reports no known vulnerabilities in the backend dependencies.
+
+### Tests
+- Backend: 98 tests (unchanged).
+
 ## [1.6.0] - 2026-11-24
 
 ### Added
