@@ -6,6 +6,16 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.2] - 2026-12-03
+
+### Security
+- Rebuilt on the current base images: `python:3.12-slim` for the backend and `nginx:alpine` for
+  the frontend (both still apply OS security updates at build time), and the current
+  ClusterFuzzLite base image.
+
+### Tests
+- Backend: 98 tests (unchanged).
+
 ## [1.6.1] - 2026-12-03
 
 ### Security
