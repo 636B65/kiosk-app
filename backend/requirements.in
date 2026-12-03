@@ -2,7 +2,7 @@
 # requirements.txt (both Docker images and CI install it with --require-hashes):
 #   pip-compile --generate-hashes --allow-unsafe requirements.in
 fastapi==0.165.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 sqlalchemy==2.1.9
 pydantic==2.14.4
 pydantic-settings==2.16.3
