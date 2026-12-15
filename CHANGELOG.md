@@ -6,6 +6,16 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.3] - 2026-12-15
+
+### Fixed
+
+- Offline deployment now stages and checks the bundle before changing the
+  target. Updates preserve the live database, PIN pepper and TLS files.
+- Database seeds and backups use consistent SQLite snapshots, including
+  changes in the write-ahead log. Install Python 3 on the offline target
+  and use the updated deploy script.
+
 ## [1.6.2] - 2026-12-03
 
 ### Security
