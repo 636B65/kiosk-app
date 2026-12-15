@@ -244,22 +244,35 @@ On an internet-connected machine:
 ./build-offline.sh [amd64|arm64] [--include-data]
 ```
 
-This produces a single `offline/kiosk-app.tar.gz` containing the built images,
-`docker-compose.yml`, and `deploy-offline.sh`.
+This produces a single `offline/kiosk-app.tar.gz` containing the built images
+and deployment files. The optional SQLite seed is a consistent snapshot even
+if the source uses WAL mode; making the seed requires Python 3.
 
-On the offline target (with Docker installed):
+On the offline target, install Docker Engine, Docker Compose, and Python 3.
+From an up-to-date checkout, run:
 
 ```bash
 ./deploy-offline.sh kiosk-app.tar.gz
 ```
 
-It unpacks the bundle, verifies checksums, backs up and preserves your live
-database, loads the images, and starts the services. `--no-verify` skips the
-checksum check. See the scripts for details.
+The deploy script stages and verifies the bundle before changing the target.
+It creates a consistent backup of any live database and leaves the existing
+database, PIN pepper, and TLS files in place. `--no-verify` explicitly skips
+checksum verification; use it only with a trusted bundle.
 
-> **First deploy:** pass `--include-data` to bundle your current DB. For
-> **updates**, do not use `--include-data` — the live DB on the target is
-> preserved and migrated automatically.
+> **First deploy:** pass `--include-data` to seed a target that has no database.
+> Treat the archive as sensitive when it includes a database. The archive never
+> contains the PIN pepper. If the seed has any enrolled customer PINs, transfer
+> the **original** `data/pin_pepper.key` separately over a protected channel and
+> install it with owner-only permissions (0600) at
+> `kiosk-app/data/pin_pepper.key` before deploying. If the source used
+> `PIN_PEPPER` instead, configure the same secret in the target environment or
+> its protected `.env` file. Do not generate a new pepper for an existing seed.
+> The deployment stops if it cannot find a usable pepper for a seeded database
+> with PINs.
+>
+> **Updates:** omit `--include-data`. If a bundle does contain a seed, it still
+> will not overwrite the live database.
 
 ## Container images (GitHub Packages / GHCR)
 

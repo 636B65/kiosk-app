@@ -29,6 +29,10 @@ jobs:
       - name: Install dependencies
         run: pip install --require-hashes -r requirements-dev.txt
 
+      - name: Test offline bundle and deployment scripts
+        working-directory: .
+        run: python tests/test_offline.py
+
       - name: Run API tests
         env:
           KIOSK_TEST_DB: ${{ runner.temp }}/kiosk-test.db
