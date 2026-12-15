@@ -6,6 +6,13 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.4] - 2026-12-15
+
+### Fixed
+
+- Use the same UTC payment deadline as checkout for overdue warnings
+  and demo purchases, even when the browser uses another time zone.
+
 ## [1.6.3] - 2026-12-15
 
 ### Fixed

@@ -380,6 +380,11 @@ function renderProductImage(product) {
     return `<span>${esc(product.name.charAt(0).toUpperCase())}</span>`;
 }
 
+// The API serializes UTC timestamps without an offset. Respect explicit offsets too.
+function paymentDeadline(value) {
+    return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + "Z");
+}
+
 function monthKey(dateStr) {
     const d = new Date(dateStr);
     if (isNaN(d)) return "";
