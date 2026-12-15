@@ -5,14 +5,15 @@
 #
 # Run:  ./build-offline.sh [amd64|arm64] [--include-data]
 #   arch        defaults to the local machine's architecture.
-#   --include-data  also bundle your current data/kiosk.db (first deploy ONLY —
-#                   it WILL overwrite any existing DB on the target).
+#   --include-data  create a consistent SQLite seed for first deployment; an
+#                   existing target database is never overwritten.
 #
 # Output: ./offline/kiosk-app.tar.gz
 #   Contains (under kiosk-app/):
 #     docker-compose.yml        deploy-offline.sh
 #     kiosk-backend.tar.gz      kiosk-frontend.tar.gz
-#     SHA256SUMS                [data/kiosk.db  only with --include-data]
+#     SHA256SUMS                scripts/offline.py
+#     [seed/kiosk.db  only with --include-data; never includes the PIN pepper]
 #
 #   On the target:
 #     Copy kiosk-app.tar.gz to the target, then run (from this repo checkout):
@@ -49,10 +50,18 @@ case "$OUT" in
     ;;
 esac
 
+if [ "$INCLUDE_DATA" = 1 ]; then
+  command -v python3 >/dev/null || { echo "Python 3 is required with --include-data" >&2; exit 1; }
+  [ -f data/kiosk.db ] || { echo "--include-data needs data/kiosk.db" >&2; exit 1; }
+fi
+
+# An optional database seed and the archive containing it are private.
+umask 077
 WORK="offline/.work"
 BUNDLE="$WORK/kiosk-app"
 rm -rf offline
-mkdir -p "$BUNDLE"
+mkdir -p "$BUNDLE/scripts"
+trap 'rm -rf -- "$WORK"' EXIT
 
 echo "==> Building for $PLATFORM (target arch: $OUT)"
 
@@ -77,25 +86,24 @@ docker buildx build \
   ./frontend
 gzip -f "$BUNDLE/kiosk-frontend.tar"
 
-echo "==> Bundling docker-compose.yml + deploy-offline.sh"
-cp docker-compose.yml "$BUNDLE/"
-cp deploy-offline.sh "$BUNDLE/"
+echo "==> Bundling deployment files"
+cp docker-compose.yml deploy-offline.sh "$BUNDLE/"
+cp scripts/offline.py "$BUNDLE/scripts/"
 
-FILES="kiosk-backend.tar.gz kiosk-frontend.tar.gz docker-compose.yml deploy-offline.sh"
+FILES=(kiosk-backend.tar.gz kiosk-frontend.tar.gz docker-compose.yml deploy-offline.sh scripts/offline.py)
 
 if [ "$INCLUDE_DATA" = 1 ]; then
-  if [ -f data/kiosk.db ]; then
-    echo "==> Bundling data/kiosk.db (WARNING: overwrites any DB on target)"
-    mkdir -p "$BUNDLE/data"
-    cp data/kiosk.db "$BUNDLE/data/kiosk.db"
-    FILES="$FILES data/kiosk.db"
-  else
-    echo "!! --include-data set but data/kiosk.db not found; continuing without it" >&2
+  echo "==> Creating consistent SQLite seed (first deployment only)"
+  mkdir -p "$BUNDLE/seed"
+  python3 scripts/offline.py backup data/kiosk.db "$BUNDLE/seed/kiosk.db"
+  FILES+=(seed/kiosk.db)
+  if [ "$(python3 scripts/offline.py has-pins "$BUNDLE/seed/kiosk.db")" = 1 ]; then
+    echo "!! Seed has enrolled PINs. Transfer the original PIN_PEPPER or pin_pepper.key separately and securely." >&2
   fi
 fi
 
 echo "==> Checksums"
-( cd "$BUNDLE" && sha256sum $FILES > SHA256SUMS )
+( cd "$BUNDLE" && sha256sum "${FILES[@]}" > SHA256SUMS )
 
 echo "==> Creating archive"
 tar -C "$WORK" -czf "offline/kiosk-app.tar.gz" kiosk-app
