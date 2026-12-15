@@ -6,17 +6,6 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
-## [Unreleased]
-
-### Fixed
-- Stage offline archives and verify their manifest before changing an existing
-  installation. Back up the live database consistently and preserve TLS files.
-- Keep optional SQLite seed data separate from the live database. Transfer the
-  original PIN pepper separately when the seed includes enrolled customer PINs.
-
-### Tests
-- Backend: 98 tests (unchanged); offline build and deployment: 4 regression tests.
-
 ## [1.6.2] - 2026-12-03
 
 ### Security
