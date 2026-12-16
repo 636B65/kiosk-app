@@ -705,7 +705,7 @@ const Admin = {
                     <thead><tr><th>#</th><th>Date</th><th>User</th><th>Items</th><th>Total</th><th>Due</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                         ${orders.map((o) => {
-                            const overdue = o.status === "pending" && o.due_date && new Date(o.due_date) < new Date();
+                            const overdue = o.status === "pending" && o.due_date && paymentDeadline(o.due_date) < Date.now();
                             return `
                             <tr>
                                 <td>${o.id}</td>

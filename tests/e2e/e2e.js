@@ -218,6 +218,22 @@ server.listen(PORT, async () => {
     await page.goto(`http://127.0.0.1:${PORT}`, { waitUntil: "networkidle" });
     await page.waitForSelector(".product-card");
 
+    await step("payment deadlines use UTC regardless of browser time zone", async () => {
+      const context = await browser.newContext({ timezoneId: "Europe/Stockholm" });
+      try {
+        const local = await context.newPage();
+        await local.goto(`http://127.0.0.1:${PORT}`);
+        const times = await local.evaluate(() => [
+          paymentDeadline("2026-07-01T23:59:59"),
+          paymentDeadline("2026-07-01T23:59:59Z"),
+          paymentDeadline("2026-07-02T01:59:59+02:00"),
+        ]);
+        if (!times.every(t => t === Date.UTC(2026, 6, 1, 23, 59, 59))) throw new Error(times.join(", "));
+      } finally {
+        await context.close();
+      }
+    });
+
     await step("customer: sees products in EUR", async () => {
       const price = await page.locator(".product-price").first().textContent();
       if (!price.includes("€")) throw new Error("not EUR: " + price);
