@@ -1,12 +1,12 @@
 # Backend runtime dependencies. Edit this file, then regenerate the hash-locked
 # requirements.txt (both Docker images and CI install it with --require-hashes):
 #   pip-compile --generate-hashes --allow-unsafe requirements.in
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
-sqlalchemy==2.1.9
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+sqlalchemy==2.1.10
 pydantic==2.14.4
-pydantic-settings==2.16.3
-bcrypt==5.0.0
+pydantic-settings==2.16.4
+bcrypt==5.1.0
 argon2-cffi==25.1.0
 pyjwt==2.15.1
 python-multipart==0.0.34
