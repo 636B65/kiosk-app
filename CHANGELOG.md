@@ -6,6 +6,14 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.5] - 2026-12-19
+
+### Changed
+
+- Rebuild the frontend with nginx 1.31.11. Update the backend to FastAPI
+  0.168.1 and Uvicorn 0.57.0.
+- Refresh the fuzzing base image, Playwright, Ruff and the CodeQL uploader.
+
 ## [1.6.4] - 2026-12-15
 
 ### Fixed
