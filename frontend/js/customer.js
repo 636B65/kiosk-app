@@ -6,7 +6,7 @@ const Kiosk = {
             const qty = e.target.closest(".qty-btn");
             if (qty) this.changeQty(parseInt(qty.dataset.id), parseInt(qty.dataset.delta));
             const cat = e.target.closest(".category-pill");
-            if (cat) this.setCategory(parseInt(cat.dataset.id));
+            if (cat) this.setCategory(parseInt(cat.dataset.id) || null);
             // #lookup-btn and #pay-btn share the .cart-btn style but must not open the cart.
             const cartBtn = e.target.closest(".cart-btn:not(#lookup-btn):not(#pay-btn)");
             if (cartBtn) this.toggleCart();
@@ -67,6 +67,7 @@ const Kiosk = {
 
     onIdle() {
         if (currentRoute !== "customer" || !this.hasSession()) {
+            if (currentRoute === "customer") this.reloadShop();
             this.armIdleTimer();
             return;
         }
@@ -91,6 +92,19 @@ const Kiosk = {
         }, 1000);
     },
 
+    // A kiosk page stays open for days: fetch new prices, specials and stock while
+    // nobody is shopping, and leave the page alone if somebody just started.
+    async reloadShop() {
+        try {
+            await Store.loadPublicData();
+        } catch {
+            return;  // Offline for a moment: keep showing what we have.
+        }
+        if (currentRoute !== "customer") return;
+        if (this.hasSession()) this.refreshUI();
+        else this.renderBody();
+    },
+
     cancelIdleWarning() {
         clearInterval(this.idleCountdown);
         document.getElementById("idle-warning")?.remove();
@@ -107,6 +121,7 @@ const Kiosk = {
         document.getElementById("cart-overlay")?.remove();
         if (currentRoute === "customer") this.renderBody();
         Toast.show("The kiosk was reset after inactivity");
+        if (currentRoute === "customer") this.reloadShop();
         this.armIdleTimer();
     },
 
@@ -694,7 +709,7 @@ const Kiosk = {
         const orderBlock = (o) => `
             <div class="history-order">
                 <div class="history-order-head">
-                    <span>Order #${o.id} — ${new Date(o.created_at).toLocaleString()}</span>
+                    <span>Order #${o.id} — ${parseTime(o.created_at).toLocaleString()}</span>
                     <span class="status-badge status-${o.status}">${o.status}</span>
                 </div>
                 <ul>
@@ -735,7 +750,7 @@ const Kiosk = {
                     <div class="history-month">
                         <div class="history-month-head">
                             <span>${esc(m.label)}</span>
-                            <span>${m.orders.length} order(s) — ${fmt(m.orders.reduce((s, o) => s + o.total, 0))}</span>
+                            <span>${m.orders.length} order(s) — ${fmt(ordersTotal(m.orders))}</span>
                         </div>
                         ${m.orders.map(orderBlock).join("")}
                     </div>

@@ -9,10 +9,16 @@
     if (query.get("demo") !== "1" && !onGitHubIo) return;
 
     function pad(n) { return String(n).padStart(2, "0"); }
+    // The demo keeps local time, so say so: a bare timestamp means UTC in the UI.
+    function offset(d) {
+        const minutes = -d.getTimezoneOffset();
+        const abs = Math.abs(minutes);
+        return (minutes < 0 ? "-" : "+") + pad(Math.floor(abs / 60)) + ":" + pad(abs % 60);
+    }
     function fmtDT(d) {
         if (d == null) return null;
         return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
-            "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+            "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) + offset(d);
     }
     function daysAgo(n, hour) {
         const d = new Date();
@@ -439,14 +445,16 @@
             .reduce((s, o) => s + o.total, 0);
         const pending = orders.filter((o) => o.status === "pending")
             .reduce((s, o) => s + o.total, 0);
-        const total = orders.reduce((s, o) => s + o.total, 0);
+        // A cancelled order was never bought: it is listed, but counts in no statistic.
+        const bought = orders.filter((o) => o.status !== "cancelled");
+        const total = bought.reduce((s, o) => s + o.total, 0);
         const count = orders.length;
 
-        const itemsBought = orders.reduce((s, o) =>
+        const itemsBought = bought.reduce((s, o) =>
             s + o.items.reduce((x, it) => x + it.quantity, 0), 0);
 
         const byName = {};
-        for (const o of orders) for (const it of o.items) {
+        for (const o of bought) for (const it of o.items) {
             byName[it.product_name] = (byName[it.product_name] || 0) + it.quantity;
         }
         let topItem = null, topQty = 0;
@@ -456,7 +464,7 @@
 
         const perMonth = {}, monthSpent = {};
         const perWeekday = {}, weekdaySpent = {};
-        for (const o of orders) {
+        for (const o of bought) {
             const key = (o.created_at || "").slice(0, 7);
             perMonth[key] = (perMonth[key] || 0) + 1;
             monthSpent[key] = (monthSpent[key] || 0) + o.total;
@@ -493,7 +501,7 @@
             total_spent: Math.round(total * 100) / 100,
             total_paid: Math.round(paid * 100) / 100,
             balance: Math.round(pending * 100) / 100,
-            avg_order: count ? Math.round((total / count) * 100) / 100 : 0,
+            avg_order: bought.length ? Math.round((total / bought.length) * 100) / 100 : 0,
             items_bought: itemsBought,
             first_order_at: orders[0] ? orders[0].created_at : null,
             last_order_at: orders.length ? orders[orders.length - 1].created_at : null,
@@ -507,7 +515,7 @@
             })(),
             top_item: topItem,
             top_item_qty: topQty,
-            avg_orders_per_month: Math.round((count / monthCount) * 100) / 100,
+            avg_orders_per_month: Math.round((bought.length / monthCount) * 100) / 100,
             busiest_day: busiestDay,
             orders_per_month: ordersPerMonth,
             orders_by_weekday: ordersByWeekday,
@@ -1074,6 +1082,9 @@
             requireAdmin(init);
             const cat = DB.categories.find((c) => c.id === Number(parts[1]));
             if (!cat) throw new ApiError(HTTP.NOT_FOUND, "Category not found");
+            if (DB.categories.some((c) => c.name === body.name && c.id !== cat.id)) {
+                throw new ApiError(HTTP.BAD_REQUEST, "Category name already exists");
+            }
             if (body.name !== undefined) cat.name = body.name;
             if (body.description !== undefined) cat.description = body.description;
             if (body.sort_order !== undefined) cat.sort_order = body.sort_order;
@@ -1595,6 +1606,9 @@
             if (body.password) {
                 if (body.password.length < 8) throw new ApiError(HTTP.BAD_REQUEST, `password must be at least 8 characters`);
                 u.password = body.password;
+            }
+            if (body.is_active === false && u.username === actorOf(init)) {
+                throw new ApiError(HTTP.BAD_REQUEST, "Cannot deactivate yourself");
             }
             const changed = [];
             if (body.password) changed.push("password");

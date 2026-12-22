@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 import audit
 from config import settings
 from database import get_db
-from models import Product, ProductBarcode, Restock, User
+from models import Product, ProductBarcode, Restock, StockAdjustment, User
 from schemas import (
     ProductCreate,
     ProductOut,
@@ -274,6 +274,12 @@ def delete_product(
         db, user.username, "product.delete", "product", product.id,
         f"{product.name}; stock {product.stock}",
     )
+    # The history keeps the name. Clear the id: SQLite may give it to the next new
+    # product, which would then show this one's deliveries and counts as its own.
+    for history in (Restock, StockAdjustment):
+        db.query(history).filter(history.product_id == product_id).update(
+            {"product_id": None}, synchronize_session=False
+        )
     db.delete(product)
     db.commit()
 

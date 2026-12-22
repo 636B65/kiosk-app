@@ -65,11 +65,14 @@ trap 'rm -rf -- "$WORK"' EXIT
 
 echo "==> Building for $PLATFORM (target arch: $OUT)"
 
-# Output straight to a loadable tarball so cross-arch builds also work.
+# Output straight to a loadable tarball so cross-arch builds also work. The tags
+# are the image names in docker-compose.yml: without them "docker load" on the
+# target leaves nameless images that Compose cannot start.
 APP_VERSION="$(git describe --tags --always 2>/dev/null | sed 's/^v//' || echo dev)"
 GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || true)"
 docker buildx build \
   --platform "$PLATFORM" \
+  --tag kiosk/backend:latest \
   --output type=docker,dest="$BUNDLE/kiosk-backend.tar" \
   --build-context repo=. \
   --build-arg APP_VERSION="${APP_VERSION:-dev}" \
@@ -79,6 +82,7 @@ gzip -f "$BUNDLE/kiosk-backend.tar"
 
 docker buildx build \
   --platform "$PLATFORM" \
+  --tag kiosk/frontend:latest \
   --output type=docker,dest="$BUNDLE/kiosk-frontend.tar" \
   --build-context repo=. \
   --build-arg APP_VERSION="${APP_VERSION:-dev}" \

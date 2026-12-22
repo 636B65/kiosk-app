@@ -108,7 +108,8 @@ fi
 
 cd "$TARGET"
 echo "==> Starting services"
-docker compose up -d --force-recreate
+# Only the images loaded above: an offline target can neither build nor pull.
+docker compose up -d --force-recreate --no-build --pull never
 
 echo "==> Status"
 docker compose ps

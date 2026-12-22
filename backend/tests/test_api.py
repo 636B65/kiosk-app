@@ -2443,3 +2443,97 @@ def test_payment_qr_upload_is_served_and_cleaned_up(client, admin_headers):
     too_big = png + b"\0" * (5 * 1024 * 1024)
     assert client.post("/api/settings/payment-qr", files={"file": ("big.png", too_big, "image/png")}, headers=admin_headers).status_code == 413
     assert client.post("/api/settings/payment-qr", files={"file": ("qr.png", png, "image/png")}).status_code == 401
+
+
+# --------------------------------------------------------------------------- #
+# Regressions
+# --------------------------------------------------------------------------- #
+def test_parallel_wrong_pins_are_all_counted(client, products):
+    """Guesses sent at the same time must not share one attempt."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    _pin_customer(client, products, "pin_racer")
+    client.post("/api/customers/pin_racer/pin", json={"pin": "2468"})
+
+    def guess(n):
+        return client.get(
+            "/api/customers/pin_racer", headers={"X-Customer-PIN": f"{n:04d}"}
+        ).status_code
+
+    with ThreadPoolExecutor(12) as pool:
+        codes = list(pool.map(guess, range(12)))
+    assert codes.count(403) == 5 and codes.count(429) == 7
+
+
+def test_cancelled_orders_do_not_count_as_spending(client, products, admin_headers):
+    def buy(product, quantity):
+        r = client.post(
+            "/api/orders",
+            json={"customer_username": "canceller", "items": [{"product_id": product["id"], "quantity": quantity}]},
+        )
+        assert r.status_code == 201
+        return r.json()
+
+    kept = buy(products[7], 1)
+    dropped = buy(products[6], 3)
+    r = client.patch(f"/api/orders/{dropped['id']}/status?new_status=cancelled", headers=admin_headers)
+    assert r.status_code == 200
+    stats = client.get("/api/customers/canceller").json()["stats"]
+    assert (stats["orders"], stats["pending_orders"], stats["cancelled_orders"]) == (2, 1, 1)
+    assert stats["total_spent"] == stats["avg_order"] == pytest.approx(kept["total"])
+    assert stats["items_bought"] == 1
+    assert stats["top_item"] == products[7]["name"]
+    assert [(m["orders"], m["spent"]) for m in stats["orders_per_month"]] == [(1, kept["total"])]
+    assert sum(d["orders"] for d in stats["orders_by_weekday"]) == 1
+
+
+def test_renaming_a_category_to_an_existing_name_is_refused(client, admin_headers):
+    first = client.post("/api/categories", json={"name": "Rename A"}, headers=admin_headers).json()
+    client.post("/api/categories", json={"name": "Rename B"}, headers=admin_headers)
+    url = f"/api/categories/{first['id']}"
+    r = client.put(url, json={"name": "Rename B"}, headers=admin_headers)
+    assert r.status_code == 400 and "already exists" in r.json()["detail"]
+    assert client.put(url, json={"name": "Rename A", "sort_order": 3}, headers=admin_headers).status_code == 200
+    assert client.put(url, json={"name": None}, headers=admin_headers).status_code == 422
+
+
+def test_product_fields_that_need_a_value_cannot_be_null(client, products, admin_headers):
+    url = f"/api/products/{products[0]['id']}"
+    for field in ("name", "price", "is_active", "low_stock_threshold"):
+        assert client.put(url, json={field: None}, headers=admin_headers).status_code == 422
+    assert client.put(url, json={"cost_price": None}, headers=admin_headers).status_code == 200
+
+
+def test_admin_cannot_deactivate_themselves(client, admin_headers):
+    me = client.get("/api/auth/me", headers=admin_headers).json()
+    r = client.put(f"/api/users/{me['id']}", json={"is_active": False}, headers=admin_headers)
+    assert r.status_code == 400
+    assert client.get("/api/auth/me", headers=admin_headers).status_code == 200
+
+
+def test_new_product_does_not_inherit_a_deleted_ones_history(client, admin_headers):
+    def create(name):
+        r = client.post("/api/products", json={"name": name, "price": 1, "stock": 1}, headers=admin_headers)
+        assert r.status_code == 201
+        return r.json()["id"]
+
+    old = create("Short-lived")
+    client.post(f"/api/products/{old}/restock", json={"quantity": 5}, headers=admin_headers)
+    client.post(
+        "/api/inventory/counts",
+        json={"items": [{"product_id": old, "counted": 4, "expected_stock": 6}]},
+        headers=admin_headers,
+    )
+    assert client.delete(f"/api/products/{old}", headers=admin_headers).status_code == 204
+    new = create("Successor")
+    try:
+        assert client.get(f"/api/products/{new}/restocks", headers=admin_headers).json() == []
+        history = client.get("/api/restocks", headers=admin_headers).json()
+        assert [r["product_id"] for r in history if r["product_name"] == "Short-lived"] == [None]
+    finally:
+        client.delete(f"/api/products/{new}", headers=admin_headers)
+
+
+def test_report_ranges_are_bounded(client, admin_headers):
+    assert client.get("/api/reports/sales-by-day?days=99999999999", headers=admin_headers).status_code == 422
+    assert client.get("/api/reports/top-products?limit=0", headers=admin_headers).status_code == 422

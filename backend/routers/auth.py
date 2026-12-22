@@ -63,7 +63,7 @@ def _record_failure(request: Request) -> None:
     now = time.time()
     _failed_attempts.setdefault(ip, []).append(now)
     if len(_failed_attempts) > _MAX_TRACKED_IPS:
-        for key in [k for k, v in _failed_attempts.items() if now - v[-1] >= _WINDOW]:
+        for key in [k for k, v in _failed_attempts.items() if not v or now - v[-1] >= _WINDOW]:
             del _failed_attempts[key]
 
 

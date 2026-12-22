@@ -62,6 +62,19 @@ const Store = {
         this.categories = categories;
         this.products = products;
         this.settings = settings;
+        this.syncCart();
+    },
+
+    // Prices (and specials) can change while items lie in the cart; the server
+    // charges today's price, so the cart must show that one.
+    syncCart() {
+        for (const item of this.cart) {
+            const product = this.products.find((p) => p.id === item.product_id);
+            if (!product) continue;
+            item.name = product.name;
+            item.price = effectivePrice(product);
+        }
+        this.saveCart();
     },
 
     async refresh() {
@@ -380,13 +393,19 @@ function renderProductImage(product) {
     return `<span>${esc(product.name.charAt(0).toUpperCase())}</span>`;
 }
 
-// The API serializes UTC timestamps without an offset. Respect explicit offsets too.
+// The API serializes UTC timestamps without an offset; `new Date()` would read those
+// as local time and show them hours off. Respect explicit offsets too.
+// Due dates are calendar days (23:59:59): show those with plain `new Date()`.
+function parseTime(value) {
+    return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + "Z");
+}
+
 function paymentDeadline(value) {
-    return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + "Z");
+    return parseTime(value).getTime();
 }
 
 function monthKey(dateStr) {
-    const d = new Date(dateStr);
+    const d = parseTime(dateStr);
     if (isNaN(d)) return "";
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     return `${d.getFullYear()}-${mm}`;
@@ -398,6 +417,10 @@ function monthLabel(key) {
     const cap = nm.charAt(0).toUpperCase() + nm.slice(1);
     return `${cap} ${y}`;
 }
+
+// Cancelled orders are listed but were never bought.
+const ordersTotal = (orders) =>
+    orders.reduce((sum, o) => sum + (o.status === "cancelled" ? 0 : o.total), 0);
 
 function groupOrdersByMonth(orders) {
     const groups = {};
@@ -419,9 +442,9 @@ function renderCustomerStats(stats) {
         ["Most bought", stats.top_item ? `${esc(stats.top_item)} (${stats.top_item_qty})` : "—"],
         ["Total spent", fmt(stats.total_spent)],
         ["Total paid", fmt(stats.total_paid)],
-        ["Last paid", stats.last_paid_at ? new Date(stats.last_paid_at).toLocaleString() : "—"],
+        ["Last paid", stats.last_paid_at ? parseTime(stats.last_paid_at).toLocaleString() : "—"],
         ["Last payment", stats.last_paid_at ? fmt(stats.last_paid_amount) : "—"],
-        ["Last order", stats.last_order_at ? new Date(stats.last_order_at).toLocaleString() : "—"],
+        ["Last order", stats.last_order_at ? parseTime(stats.last_order_at).toLocaleString() : "—"],
         ["Average order", fmt(stats.avg_order)],
         ["Orders / month", stats.avg_orders_per_month],
         ["Busiest day", esc(stats.busiest_day || "—")],

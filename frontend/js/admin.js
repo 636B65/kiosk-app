@@ -508,7 +508,7 @@ const Admin = {
                 <tbody>
                     ${restocks.map((r) => `
                         <tr>
-                            <td>${new Date(r.created_at).toLocaleString()}</td>
+                            <td>${parseTime(r.created_at).toLocaleString()}</td>
                             ${withProduct ? `<td>${esc(r.product_name)}</td>` : ""}
                             <td>+${r.quantity}</td>
                             <td>${r.unit_cost != null ? fmt(r.unit_cost) : "—"}</td>
@@ -709,7 +709,7 @@ const Admin = {
                             return `
                             <tr>
                                 <td>${o.id}</td>
-                                <td>${new Date(o.created_at).toLocaleString()}</td>
+                                <td>${parseTime(o.created_at).toLocaleString()}</td>
                                 <td>${o.customer_username ? esc(o.customer_username) : "—"}</td>
                                 <td><button class="btn btn-secondary view-order" data-id="${o.id}">View items</button></td>
                                 <td>${fmt(o.total)}</td>
@@ -805,7 +805,7 @@ const Admin = {
                             : customers.map((c) => `
                             <tr>
                                 <td><strong>${esc(c.username)}</strong>${c.has_pin ? ' <span class="pin-badge" title="Protected with a PIN">🔒 PIN</span>' : ""}</td>
-                                <td>${new Date(c.created_at).toLocaleDateString()}</td>
+                                <td>${parseTime(c.created_at).toLocaleDateString()}</td>
                                 <td>${c.order_count}</td>
                                 <td>${c.stats.avg_orders_per_month}</td>
                                 <td>${c.stats.busiest_day ? esc(c.stats.busiest_day) : "—"}</td>
@@ -839,7 +839,7 @@ const Admin = {
             const orderBlock = (o) => `
                 <div class="history-order">
                     <div class="history-order-head">
-                        <span>Order #${o.id} — ${new Date(o.created_at).toLocaleString()}</span>
+                        <span>Order #${o.id} — ${parseTime(o.created_at).toLocaleString()}</span>
                         <span class="status-badge status-${o.status}">${o.status}</span>
                     </div>
                     <ul>
@@ -874,7 +874,7 @@ const Admin = {
                         <div class="history-month">
                             <div class="history-month-head">
                                 <span>${esc(m.label)}</span>
-                                <span>${m.orders.length} order(s) — ${fmt(m.orders.reduce((s, o) => s + o.total, 0))}</span>
+                                <span>${m.orders.length} order(s) — ${fmt(ordersTotal(m.orders))}</span>
                             </div>
                             ${m.orders.map(orderBlock).join("")}
                         </div>
@@ -1049,7 +1049,7 @@ const Admin = {
                         <tbody>
                             ${extras.map((x) => `
                                 <tr>
-                                    <td>${new Date(x.created_at).toLocaleString()}</td>
+                                    <td>${parseTime(x.created_at).toLocaleString()}</td>
                                     <td>${esc(x.username)}</td>
                                     <td>${esc(x.note || "")}</td>
                                     <td><strong>${fmt(x.amount)}</strong></td>
@@ -1303,14 +1303,15 @@ const Admin = {
         const ordersMax = Math.max(...revenueByDay.map((d) => d.orders), 1);
         const app = this.mainFor("reports");
         if (!app) return;
+        const orderWord = basis === "paid" ? "Paid orders" : "Orders";
         const customerLeaders = (title, leaders) => `
             <div class="panel">
                 <div class="panel-header"><h3>${title}</h3></div>
                 <table>
-                    <thead><tr><th>#</th><th>Customer</th><th>Paid orders</th><th>Spent</th></tr></thead>
+                    <thead><tr><th>#</th><th>Customer</th><th>${orderWord}</th><th>Spent</th></tr></thead>
                     <tbody>
                         ${leaders.length === 0
-                            ? '<tr><td colspan="4">No paid orders in this period</td></tr>'
+                            ? `<tr><td colspan="4">No ${orderWord.toLowerCase()} in this period</td></tr>`
                             : leaders.map((leader, i) => `
                                 <tr><td>${i + 1}</td><td><strong>${esc(leader.username)}</strong></td><td>${leader.orders}</td><td>${fmt(leader.spent)}</td></tr>
                             `).join("")}
@@ -1325,7 +1326,7 @@ const Admin = {
                     <thead><tr><th>#</th><th>Product</th><th>Units bought</th><th>Sales</th></tr></thead>
                     <tbody>
                         ${leaders.length === 0
-                            ? '<tr><td colspan="4">No paid orders in this period</td></tr>'
+                            ? `<tr><td colspan="4">No ${orderWord.toLowerCase()} in this period</td></tr>`
                             : leaders.map((product, i) => `
                                 <tr><td>${i + 1}</td><td><strong>${esc(product.product)}</strong></td><td>${product.quantity}</td><td>${fmt(product.revenue)}</td></tr>
                             `).join("")}
@@ -1366,12 +1367,12 @@ const Admin = {
                 </div>
                 <div class="panel" id="margins-panel"></div>
                 <h3 style="margin:1.5rem 0 0.75rem;">Customer insights</h3>
-                <p style="color:var(--muted); margin:0 0 0.75rem;">Ranked by total paid, then order count, using the payment date in the current day, Monday-start week, and calendar month.</p>
+                <p style="color:var(--muted); margin:0 0 0.75rem;">Ranked by ${basis === "paid" ? "total paid" : "total bought"}, then order count, using the ${basis === "paid" ? "payment" : "purchase"} date in the current day, Monday-start week, and calendar month.</p>
                 <div class="stat-card" style="margin-bottom:1rem;">
                     <div class="label">Last customer to pay</div>
                     ${customerInsights.last_paid ? `
                         <div class="value">${esc(customerInsights.last_paid.username)}</div>
-                        <div class="sub">Order #${customerInsights.last_paid.order_id} · ${fmt(customerInsights.last_paid.amount)} · ${new Date(customerInsights.last_paid.paid_at).toLocaleString()}</div>
+                        <div class="sub">Order #${customerInsights.last_paid.order_id} · ${fmt(customerInsights.last_paid.amount)} · ${parseTime(customerInsights.last_paid.paid_at).toLocaleString()}</div>
                     ` : '<div class="value">No payments yet</div>'}
                 </div>
                 ${customerLeaders("Top customers today", customerInsights.today)}
@@ -1562,7 +1563,7 @@ const Admin = {
                         <tbody>
                             ${adjustments.map((a) => `
                                 <tr>
-                                    <td>${new Date(a.created_at).toLocaleString()}</td>
+                                    <td>${parseTime(a.created_at).toLocaleString()}</td>
                                     <td>${esc(a.product_name)}</td>
                                     <td>${a.expected}</td>
                                     <td>${a.counted}</td>
@@ -1712,7 +1713,7 @@ const Admin = {
         const months = [];
         const now = new Date();
         const first = orders.length
-            ? new Date(Math.min(...orders.map((o) => new Date(o.created_at).getTime())))
+            ? new Date(Math.min(...orders.map((o) => parseTime(o.created_at).getTime())))
             : now;
         const cursor = new Date(now.getFullYear(), now.getMonth(), 1);
         while (cursor >= new Date(first.getFullYear(), first.getMonth(), 1)) {
@@ -1734,17 +1735,17 @@ const Admin = {
             start = new Date(year, mon - 1, 1);
             end = new Date(year, mon, 1);
         }
-        const before = (value) => start !== null && new Date(value) < start;
-        const within = (value) => (start === null || new Date(value) >= start) && (end === null || new Date(value) < end);
+        const before = (value) => start !== null && parseTime(value) < start;
+        const within = (value) => (start === null || parseTime(value) >= start) && (end === null || parseTime(value) < end);
         const paidAt = (o) => (o.status === "paid" && o.completed_at ? o.completed_at : null);
         const sum = (list) => list.reduce((total, o) => total + o.total, 0);
 
         const opening = sum(orders.filter((o) => before(o.created_at))) -
             sum(orders.filter((o) => paidAt(o) && before(paidAt(o))));
         const purchases = orders.filter((o) => within(o.created_at))
-            .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+            .sort((a, b) => parseTime(a.created_at) - parseTime(b.created_at));
         const payments = orders.filter((o) => paidAt(o) && within(paidAt(o)))
-            .sort((a, b) => new Date(paidAt(a)) - new Date(paidAt(b)));
+            .sort((a, b) => parseTime(paidAt(a)) - parseTime(paidAt(b)));
         const closing = opening + sum(purchases) - sum(payments);
         const label = month === "all"
             ? "All time"
@@ -1783,7 +1784,7 @@ const Admin = {
                 <table>
                     <thead><tr><th>Date</th><th>Order</th><th>Items</th><th>Amount</th></tr></thead>
                     <tbody>${purchases.map((o) => `
-                        <tr><td>${new Date(o.created_at).toLocaleDateString()}</td><td>#${o.id}</td><td>${items(o)}</td><td>${fmt(o.total)}</td></tr>
+                        <tr><td>${parseTime(o.created_at).toLocaleDateString()}</td><td>#${o.id}</td><td>${items(o)}</td><td>${fmt(o.total)}</td></tr>
                     `).join("")}</tbody>
                 </table>`}
                 <h3>Payments</h3>
@@ -1791,7 +1792,7 @@ const Admin = {
                 <table>
                     <thead><tr><th>Date</th><th>Order</th><th>Amount</th></tr></thead>
                     <tbody>${payments.map((o) => `
-                        <tr><td>${new Date(paidAt(o)).toLocaleDateString()}</td><td>#${o.id}</td><td>${fmt(o.total)}</td></tr>
+                        <tr><td>${parseTime(paidAt(o)).toLocaleDateString()}</td><td>#${o.id}</td><td>${fmt(o.total)}</td></tr>
                     `).join("")}</tbody>
                 </table>`}
                 <p class="statement-due"><strong>Balance to pay today: ${fmt(data.balance)}</strong>
@@ -1845,7 +1846,7 @@ const Admin = {
                             ? '<tr><td colspan="5">Nothing recorded yet</td></tr>'
                             : entries.map((e) => `
                                 <tr>
-                                    <td style="white-space:nowrap;">${new Date(e.created_at).toLocaleString()}</td>
+                                    <td style="white-space:nowrap;">${parseTime(e.created_at).toLocaleString()}</td>
                                     <td><strong>${esc(e.actor)}</strong></td>
                                     <td><span class="audit-action">${esc(e.action)}</span></td>
                                     <td>${esc(e.entity)}${e.entity_id ? ` ${esc(e.entity === "order" ? "#" + e.entity_id : e.entity_id)}` : ""}</td>
@@ -1871,7 +1872,7 @@ const Admin = {
         const mismatch = released(front.version) && released(status.version) && status.version !== front.version;
         const noBackupHint = `Backups are not available for this database (${esc(status.database.engine)}).`;
         const b = status.backups;
-        const backupAge = b.last_backup_at ? (Date.now() - new Date(b.last_backup_at).getTime()) / 3600000 : null;
+        const backupAge = b.last_backup_at ? (Date.now() - parseTime(b.last_backup_at).getTime()) / 3600000 : null;
         const backupStale = b.supported && b.interval_hours > 0 && (backupAge == null || backupAge > b.interval_hours * 2);
         app.innerHTML = `
             <div class="admin-main">
@@ -1883,11 +1884,11 @@ const Admin = {
                         <div class="sub">backend ${esc(short(status.commit))} · frontend ${esc(tag(front.version))} ${esc(short(front.commit))}</div>
                         ${mismatch ? '<div class="sub" style="color:var(--warning); font-weight:600;">⚠ Backend and frontend versions differ</div>' : ""}
                     </div>
-                    <div class="stat-card"><div class="label">Uptime</div><div class="value">${fmtDuration(status.uptime_seconds)}</div><div class="sub">since ${new Date(status.started_at).toLocaleString()}</div></div>
+                    <div class="stat-card"><div class="label">Uptime</div><div class="value">${fmtDuration(status.uptime_seconds)}</div><div class="sub">since ${parseTime(status.started_at).toLocaleString()}</div></div>
                     <div class="stat-card"><div class="label">Database</div><div class="value">${fmtBytes(status.database.size_bytes)}</div><div class="sub">${esc(status.database.engine)} · Python ${esc(status.python)}</div></div>
                     <div class="stat-card">
                         <div class="label">Last backup</div>
-                        <div class="value" style="${backupStale ? "color:var(--danger);" : ""}">${b.last_backup_at ? new Date(b.last_backup_at).toLocaleString() : (b.supported ? "Never" : "n/a")}</div>
+                        <div class="value" style="${backupStale ? "color:var(--danger);" : ""}">${b.last_backup_at ? parseTime(b.last_backup_at).toLocaleString() : (b.supported ? "Never" : "n/a")}</div>
                         <div class="sub">${b.supported ? `${b.count} kept · ${fmtBytes(b.total_bytes)}` : "not available"}</div>
                     </div>
                 </div>
@@ -1895,7 +1896,7 @@ const Admin = {
                     <div class="stat-card"><div class="label">Products</div><div class="value">${status.counts.active_products}</div><div class="sub">${status.counts.products} total · ${status.counts.low_stock_products} need restock</div></div>
                     <div class="stat-card"><div class="label">Customers</div><div class="value">${status.counts.customers}</div></div>
                     <div class="stat-card"><div class="label">Orders</div><div class="value">${status.counts.orders}</div><div class="sub">${status.counts.pending_orders} unpaid</div></div>
-                    <div class="stat-card"><div class="label">Last change</div><div class="value" style="font-size:1rem;">${status.last_activity ? esc(status.last_activity.action) : "—"}</div><div class="sub">${status.last_activity ? `${esc(status.last_activity.actor)} · ${new Date(status.last_activity.at).toLocaleString()}` : ""}</div></div>
+                    <div class="stat-card"><div class="label">Last change</div><div class="value" style="font-size:1rem;">${status.last_activity ? esc(status.last_activity.action) : "—"}</div><div class="sub">${status.last_activity ? `${esc(status.last_activity.actor)} · ${parseTime(status.last_activity.at).toLocaleString()}` : ""}</div></div>
                 </div>
                 <div class="panel" id="backups-panel">
                     <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
@@ -1916,7 +1917,7 @@ const Admin = {
                                     : b.items.map((item) => `
                                         <tr>
                                             <td><code>${esc(item.name)}</code></td>
-                                            <td>${new Date(item.created_at).toLocaleString()}</td>
+                                            <td>${parseTime(item.created_at).toLocaleString()}</td>
                                             <td>${fmtBytes(item.size_bytes)}</td>
                                             <td class="table-actions"><button class="btn btn-secondary" data-action="admin-backup-download" data-name="${esc(item.name)}">Download</button></td>
                                         </tr>
@@ -1966,7 +1967,7 @@ const Admin = {
                                 <td>${u.id}</td>
                                 <td>${esc(u.username)}</td>
                                 <td>${esc(u.full_name || "—")}</td>
-                                <td>${new Date(u.created_at).toLocaleDateString()}</td>
+                                <td>${parseTime(u.created_at).toLocaleDateString()}</td>
                                 <td>${u.is_active ? '<span class="status-badge status-completed">Active</span>' : '<span class="status-badge status-cancelled">Disabled</span>'}</td>
                                 <td class="table-actions">
                                     <button class="btn btn-secondary edit-user" data-id="${u.id}">Edit</button>
@@ -1981,7 +1982,19 @@ const Admin = {
         `;
     },
 
-    openUserModal(id) {
+    async openUserModal(id) {
+        // Load the account first: saving a form that is still empty would clear the
+        // name and deactivate the user.
+        let user = null;
+        if (id) {
+            try {
+                user = (await API.get("/users")).find((u) => u.id === id);
+                if (!user) throw new Error("User not found");
+            } catch (err) {
+                Toast.error(err.message);
+                return;
+            }
+        }
         Modal.open(`
             <h2>${id ? "Edit User" : "New User"}</h2>
             <form id="user-form">
@@ -1992,7 +2005,7 @@ const Admin = {
                 </div>`}
                 <div class="form-group">
                     <label>Full Name</label>
-                    <input id="u-fullname">
+                    <input id="u-fullname" value="${esc(user?.full_name || "")}">
                 </div>
                 <div class="form-group">
                     <label>Password ${id ? "(leave blank to keep)" : ""}</label>
@@ -2001,7 +2014,7 @@ const Admin = {
                 ${id ? `
                 <div class="form-group">
                     <label style="display:flex; align-items:center; gap:0.5rem;">
-                        <input type="checkbox" id="u-active"> Active
+                        <input type="checkbox" id="u-active" ${user.is_active ? "checked" : ""}> Active
                     </label>
                 </div>` : ""}
                 <div class="form-actions">
@@ -2010,17 +2023,6 @@ const Admin = {
                 </div>
             </form>
         `);
-        const users = null;
-        if (id) {
-            API.get("/users").then((users) => {
-                const user = users.find((u) => u.id === id);
-                if (!user) return;
-                const nameInput = document.getElementById("u-fullname");
-                if (nameInput) nameInput.value = user.full_name || "";
-                const activeInput = document.getElementById("u-active");
-                if (activeInput) activeInput.checked = user.is_active;
-            });
-        }
         document.getElementById("user-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             const payload = {

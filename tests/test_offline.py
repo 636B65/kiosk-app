@@ -149,5 +149,17 @@ class OfflineTests(unittest.TestCase):
         self.assertFalse(any(self.root.glob(".offline-stage.*")))
 
 
+    def test_images_are_tagged_as_compose_expects(self):
+        self.assert_ok(self.run_script("build-offline.sh", "amd64"))
+        builds = [line for line in self.docker_log.read_text().splitlines() if line.startswith("buildx build")]
+        self.assertEqual(len(builds), 2)
+        compose = (ROOT / "docker-compose.yml").read_text()
+        for name, build in zip(("kiosk/backend", "kiosk/frontend"), builds, strict=True):
+            self.assertIn(f"image: {name}\n", compose)
+            self.assertIn(f"--tag {name}:latest ", build)
+        self.assert_ok(self.run_script("deploy-offline.sh", str(self.archive)))
+        self.assertIn("compose up -d --force-recreate --no-build --pull never", self.docker_log.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

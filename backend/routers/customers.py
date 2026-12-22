@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
-from sqlalchemy import func
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 import audit
@@ -89,21 +89,46 @@ def check_customer_pin(db: Session, customer: Customer, pin: Optional[str]) -> N
         )
     if not pin:
         raise HTTPException(status_code=428, detail="PIN required")
+    # Count the attempt in SQL *before* verifying it, so parallel guesses cannot
+    # share one attempt; the fifth one locks the account while it is being checked.
+    attempts = func.coalesce(Customer.pin_failed_attempts, 0) + 1
+    is_last = attempts >= pins.MAX_FAILED_ATTEMPTS
+    lock_until = now + timedelta(minutes=pins.LOCK_MINUTES)
+    claimed = (
+        db.query(Customer)
+        .filter(
+            Customer.id == customer.id,
+            or_(Customer.pin_locked_until.is_(None), Customer.pin_locked_until <= now),
+        )
+        .update(
+            {
+                "pin_failed_attempts": case((is_last, 0), else_=attempts),
+                "pin_locked_until": case((is_last, lock_until), else_=None),
+            },
+            synchronize_session=False,
+        )
+    )
+    db.refresh(customer)
+    locked_by_this = claimed == 1 and customer.pin_locked_until is not None
+    db.commit()
+    if claimed != 1:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong PINs. Try again in {pins.LOCK_MINUTES} minute(s).",
+        )
     if not pins.verify_pin(customer.pin_hash, pin):
-        customer.pin_failed_attempts = (customer.pin_failed_attempts or 0) + 1
-        if customer.pin_failed_attempts >= pins.MAX_FAILED_ATTEMPTS:
-            customer.pin_failed_attempts = 0
-            customer.pin_locked_until = now + timedelta(minutes=pins.LOCK_MINUTES)
+        if locked_by_this:
             audit.record(
                 db, audit.KIOSK_ACTOR, "customer.pin_locked", "customer", customer.username,
                 f"{pins.MAX_FAILED_ATTEMPTS} wrong PINs; locked for {pins.LOCK_MINUTES} min",
             )
-        db.commit()
+            db.commit()
         raise HTTPException(status_code=403, detail="Wrong PIN")
-    if customer.pin_failed_attempts or customer.pin_locked_until:
-        customer.pin_failed_attempts = 0
-        customer.pin_locked_until = None
-        db.commit()
+    # In SQL: a parallel request may have changed the counters since they were read.
+    db.query(Customer).filter(Customer.id == customer.id).update(
+        {"pin_failed_attempts": 0, "pin_locked_until": None}, synchronize_session=False
+    )
+    db.commit()
 
 
 def totals_for(db: Session, customer_id: int, status: str) -> float:
@@ -124,14 +149,16 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
     )
     paid = sum(o.total for o in orders if o.status == "paid")
     pending = sum(o.total for o in orders if o.status == "pending")
-    total = sum(o.total for o in orders)
+    # A cancelled order was never bought: it is listed, but counts in no statistic.
+    bought = [o for o in orders if o.status != "cancelled"]
+    total = sum(o.total for o in bought)
     paid_orders = [o for o in orders if o.status == "paid"]
     count = len(orders)
 
     items_qty = (
         db.query(func.coalesce(func.sum(OrderItem.quantity), 0))
         .join(Order, Order.id == OrderItem.order_id)
-        .filter(Order.customer_id == customer_id)
+        .filter(Order.customer_id == customer_id, Order.status != "cancelled")
         .scalar()
     )
 
@@ -141,7 +168,7 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
             func.sum(OrderItem.quantity).label("qty"),
         )
         .join(Order, Order.id == OrderItem.order_id)
-        .filter(Order.customer_id == customer_id)
+        .filter(Order.customer_id == customer_id, Order.status != "cancelled")
         .group_by(OrderItem.product_name)
         .order_by(func.sum(OrderItem.quantity).desc())
         .first()
@@ -151,7 +178,7 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
     month_spent = defaultdict(float)
     per_weekday = defaultdict(int)
     weekday_spent = defaultdict(float)
-    for o in orders:
+    for o in bought:
         per_month[o.created_at.strftime("%Y-%m")] += 1
         month_spent[o.created_at.strftime("%Y-%m")] += o.total
         per_weekday[o.created_at.weekday()] += 1
@@ -168,7 +195,7 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
         total_spent=round(total, 2),
         total_paid=round(paid, 2),
         balance=round(pending, 2),
-        avg_order=round(total / count, 2) if count else 0.0,
+        avg_order=round(total / len(bought), 2) if bought else 0.0,
         items_bought=int(items_qty or 0),
         first_order_at=orders[0].created_at if orders else None,
         last_order_at=orders[-1].created_at if orders else None,
@@ -185,7 +212,7 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
         ),
         top_item=top[0] if top else None,
         top_item_qty=int(top[1]) if top else 0,
-        avg_orders_per_month=round(count / month_count, 2),
+        avg_orders_per_month=round(len(bought) / month_count, 2),
         busiest_day=WEEKDAY_NAMES[busiest] if busiest is not None else None,
         orders_per_month=[
             MonthAgg(month=k, orders=v, spent=round(month_spent[k], 2))

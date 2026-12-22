@@ -234,6 +234,37 @@ server.listen(PORT, async () => {
       }
     });
 
+    await step("order times are shown in the browser's time zone", async () => {
+      const context = await browser.newContext({ timezoneId: "Europe/Stockholm", locale: "sv-SE" });
+      try {
+        const local = await context.newPage();
+        await local.goto(`http://127.0.0.1:${PORT}`, { waitUntil: "networkidle" });
+        const text = await local.evaluate(() => {
+          Modal.open("");
+          Kiosk.showLookup({
+            customer: { username: "tz", has_pin: false }, balance: 0, total_paid: 5, favorites: [], stats: null,
+            orders: [
+              { id: 1, created_at: "2026-06-30T22:30:00", status: "paid", total: 5, items: [] },
+              { id: 2, created_at: "2026-06-30T22:40:00", status: "cancelled", total: 7, items: [] },
+            ],
+          });
+          return document.querySelector("#modal-overlay .modal").textContent;
+        });
+        if (!text.includes("2026-07-01 00:30") || !text.includes("Juli 2026")) throw new Error("not local time: " + text);
+        if (!/2 order\(s\) — 5,00/.test(text)) throw new Error("cancelled order counted in the month: " + text);
+      } finally {
+        await context.close();
+      }
+    });
+
+    await step("customer: the All category is selected again after another one", async () => {
+      await page.locator(".category-pill", { hasText: "Snacks" }).click();
+      await page.locator(".category-pill", { hasText: /^All$/ }).click();
+      const active = await page.locator(".category-pill.active").allTextContents();
+      if (active.join() !== "All") throw new Error("active: " + active.join());
+      if (await page.evaluate(() => Kiosk.hasSession())) throw new Error("All counts as a session");
+    });
+
     await step("customer: sees products in EUR", async () => {
       const price = await page.locator(".product-price").first().textContent();
       if (!price.includes("€")) throw new Error("not EUR: " + price);
@@ -829,6 +860,35 @@ server.listen(PORT, async () => {
       }
     });
 
+    await step("customer: the cart and an idle kiosk follow price changes", async () => {
+      const setPrice = (id, price) => page.evaluate(async ([pid, value]) => {
+        const login = await fetch("/api/auth/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: "admin", password: window.__adminPassword }),
+        }).then((r) => r.json());
+        const res = await fetch(`/api/products/${pid}`, {
+          method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${login.access_token}` },
+          body: JSON.stringify({ price: value }),
+        });
+        if (!res.ok) throw new Error("price change failed: " + res.status);
+      }, [id, price]);
+      await freshKiosk();
+      await page.evaluate((pw) => { window.__adminPassword = pw; }, process.env.E2E_ADMIN_PASSWORD || "test-admin-password");
+      const cola = await page.evaluate(() => Store.products.find((p) => p.name === "Cola"));
+      await page.locator(`.product-card .add-btn[data-id="${cola.id}"]`).click();
+      await setPrice(cola.id, 7.77);
+      try {
+        await page.evaluate(() => Kiosk.reloadShop());
+        if (await page.evaluate(() => Store.cart[0].price) !== 7.77) throw new Error("cart kept the old price");
+        await page.locator(".cart-btn", { hasText: "Cart" }).click();
+        const total = await page.locator("#cart-overlay .cart-total-row").textContent();
+        if (money(total) !== 7.77) throw new Error("cart total: " + total);
+      } finally {
+        await setPrice(cola.id, cola.price);
+        await freshKiosk();
+      }
+    });
+
     const adminView = async (view, selector) => {
       await page.evaluate((v) => { location.hash = "#admin/" + v; }, view);
       await page.waitForSelector(selector, { timeout: 7000 });
@@ -841,6 +901,21 @@ server.listen(PORT, async () => {
       await productRow(name).locator(".edit-product").click();
       await page.waitForSelector("#product-form");
     };
+
+    await step("admin: the user form opens with the saved name and status", async () => {
+      await adminView("users", ".edit-user");
+      await page.route("**/api/users", async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue(); });
+      try {
+        await page.locator(".edit-user").first().click();
+        await page.waitForSelector("#user-form");
+        const active = await page.locator("#u-active").isChecked();
+        const name = await page.locator("#u-fullname").inputValue();
+        if (!active || !name) throw new Error(`form opened with active=${active}, name="${name}"`);
+      } finally {
+        await page.unroute("**/api/users");
+        await page.locator('#modal-overlay [data-action="modal-close"]').click();
+      }
+    });
 
     await step("admin: per-product low-stock threshold puts it on the restock list", async () => {
       await page.evaluate(() => document.getElementById("cart-overlay")?.remove());

@@ -42,10 +42,19 @@ class CategoryCreate(CategoryBase):
     pass
 
 
+def _reject_null(value):
+    """Partial updates may leave a field out, but not clear one that needs a value."""
+    if value is None:
+        raise ValueError("must not be null")
+    return value
+
+
 class CategoryUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     sort_order: Optional[int] = None
+
+    _required = field_validator("name", "description", "sort_order")(_reject_null)
 
 
 class CategoryOut(CategoryBase):
@@ -107,6 +116,10 @@ class ProductUpdate(BaseModel):
     is_active: Optional[bool] = None
     category_id: Optional[int] = None
     barcodes: Optional[List[str]] = None
+
+    _required = field_validator(
+        "name", "description", "price", "is_weekly_special", "low_stock_threshold", "is_active"
+    )(_reject_null)
 
     @field_validator("barcodes", mode="before")
     @classmethod

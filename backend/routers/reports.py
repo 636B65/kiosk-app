@@ -432,7 +432,7 @@ def margins(
 
 @router.get("/top-products")
 def top_products(
-    limit: int = 10,
+    limit: int = Query(default=10, ge=1, le=1000),
     basis: Basis = "sales",
     _: dict = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -463,7 +463,7 @@ def top_products(
 
 @router.get("/sales-by-day")
 def sales_by_day(
-    days: int = 14,
+    days: int = Query(default=14, ge=1, le=3660),
     basis: Basis = "sales",
     _: dict = Depends(get_current_user),
     db: Session = Depends(get_db),

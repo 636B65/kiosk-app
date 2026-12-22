@@ -6,6 +6,39 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.6] - 2026-12-23
+
+### Security
+
+- Wrong customer PINs sent at the same moment are now all counted. Before,
+  parallel guesses could share one attempt and so slip past the lock after five.
+
+### Fixed
+
+- **Offline bundles:** `build-offline.sh` saved the images without a name, so a new
+  offline installation could not start and an update kept running the old version.
+  Build a new bundle with this release. `deploy-offline.sh` now fails clearly instead of
+  trying to build or pull images.
+- Order, payment, audit and backup times are shown in the browser's time zone. They were
+  UTC times shown as if they were local, one or two hours off in Sweden, and orders
+  around midnight landed in the wrong month of the history and account statement.
+- Cancelled orders no longer count in a customer's statistics (total spent, average, items,
+  most bought, per month and weekday) or in the month totals of the order history.
+- The cart follows price changes, and an idle kiosk fetches new prices, specials and stock.
+  Before, the cart could show another price than the one charged.
+- Editing a user waits for the saved name and status. Saving quickly could blank the
+  name and deactivate the account. Admins can no longer deactivate themselves.
+- "All" is highlighted again after choosing another category, and no longer triggers the
+  inactivity warning on an empty kiosk.
+- Renaming a category to a name that exists gives an error message instead of a server error.
+- A new product no longer shows the deliveries of a deleted product with the same ID.
+- Report tables say "Orders" when they count all sales, not only "Paid orders".
+- API: updates with `null` for a required product or category field, and report ranges out
+  of bounds, are refused with 422.
+
+Checks: 105 backend tests, 5 offline-bundle tests, ruff, mypy, JavaScript syntax and the
+full browser suite.
+
 ## [1.6.5] - 2026-12-19
 
 ### Changed

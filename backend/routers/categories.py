@@ -41,7 +41,12 @@ def update_category(
     category = db.get(Category, category_id)
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
-    for field, value in data.model_dump(exclude_unset=True).items():
+    values = data.model_dump(exclude_unset=True)
+    if "name" in values and (
+        db.query(Category).filter(Category.name == values["name"], Category.id != category_id).first()
+    ):
+        raise HTTPException(status_code=400, detail="Category name already exists")
+    for field, value in values.items():
         setattr(category, field, value)
     db.commit()
     db.refresh(category)

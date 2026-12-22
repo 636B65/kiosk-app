@@ -50,6 +50,8 @@ def update_user(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    if data.is_active is False and user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
     changed = [
         field
         for field, value in (
