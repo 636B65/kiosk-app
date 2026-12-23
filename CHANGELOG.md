@@ -6,6 +6,14 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.7] - 2026-12-23
+
+### Fixed
+
+- Group monthly and weekday customer statistics in the same time zone as
+  the order history, including across daylight saving changes. Clients
+  without a recognized browser time zone continue to use UTC.
+
 ## [1.6.6] - 2026-12-23
 
 ### Security

@@ -239,6 +239,9 @@ server.listen(PORT, async () => {
       try {
         const local = await context.newPage();
         await local.goto(`http://127.0.0.1:${PORT}`, { waitUntil: "networkidle" });
+        const sent = local.waitForRequest((req) => req.url().includes("/api/customers/suggest?q=tz"));
+        await local.evaluate(() => API.get("/customers/suggest?q=tz"));
+        if ((await sent).headers()["x-time-zone"] !== "Europe/Stockholm") throw new Error("missing browser zone");
         const text = await local.evaluate(() => {
           Modal.open("");
           Kiosk.showLookup({

@@ -465,7 +465,7 @@
         const perMonth = {}, monthSpent = {};
         const perWeekday = {}, weekdaySpent = {};
         for (const o of bought) {
-            const key = (o.created_at || "").slice(0, 7);
+            const key = monthKey(o.created_at);
             perMonth[key] = (perMonth[key] || 0) + 1;
             monthSpent[key] = (monthSpent[key] || 0) + o.total;
             const w = WEEKDAYS.indexOf(weekdayName(o.created_at));
@@ -524,7 +524,7 @@
     }
 
     function weekdayName(isoStr) {
-        return WEEKDAYS[(new Date(isoStr).getDay() + 6) % 7];
+        return WEEKDAYS[(parseTime(isoStr).getDay() + 6) % 7];
     }
 
     function customerById(id) { return DB.customers.find((c) => c.id === id); }

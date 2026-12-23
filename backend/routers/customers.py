@@ -1,6 +1,6 @@
 import unicodedata
 from collections import defaultdict
-from datetime import timedelta
+from datetime import timedelta, timezone, tzinfo
 from typing import List, Optional
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
@@ -26,7 +26,7 @@ from schemas import (
     WeekdayAgg,
 )
 from security import get_current_user, get_optional_user
-from timeutil import utcnow
+from timeutil import stats_zone, utcnow
 
 router = APIRouter(prefix="/api/customers", tags=["customers"])
 
@@ -140,7 +140,7 @@ def totals_for(db: Session, customer_id: int, status: str) -> float:
     return round(total or 0.0, 2)
 
 
-def stats_for(db: Session, customer_id: int) -> CustomerStats:
+def stats_for(db: Session, customer_id: int, zone: tzinfo) -> CustomerStats:
     orders = (
         db.query(Order)
         .filter(Order.customer_id == customer_id)
@@ -179,10 +179,12 @@ def stats_for(db: Session, customer_id: int) -> CustomerStats:
     per_weekday = defaultdict(int)
     weekday_spent = defaultdict(float)
     for o in bought:
-        per_month[o.created_at.strftime("%Y-%m")] += 1
-        month_spent[o.created_at.strftime("%Y-%m")] += o.total
-        per_weekday[o.created_at.weekday()] += 1
-        weekday_spent[o.created_at.weekday()] += o.total
+        local = o.created_at.replace(tzinfo=timezone.utc).astimezone(zone)
+        month = local.strftime("%Y-%m")
+        per_month[month] += 1
+        month_spent[month] += o.total
+        per_weekday[local.weekday()] += 1
+        weekday_spent[local.weekday()] += o.total
 
     busiest = max(per_weekday, key=per_weekday.get) if per_weekday else None
     month_count = len(per_month) or 1
@@ -259,10 +261,12 @@ def favorites_for(db: Session, customer_id: int) -> List[FavoriteOut]:
 
 @router.get("", response_model=List[CustomerWithBalance])
 def list_customers(
+    time_zone: Optional[str] = Header(default=None, alias="X-Time-Zone"),
     db: Session = Depends(get_db),
     _: dict = Depends(get_current_user),
 ):
     customers = db.query(Customer).order_by(Customer.created_at.desc()).all()
+    zone = stats_zone(time_zone)
     result = []
     for c in customers:
         result.append(
@@ -276,7 +280,7 @@ def list_customers(
                 order_count=db.query(Order)
                 .filter(Order.customer_id == c.id)
                 .count(),
-                stats=stats_for(db, c.id),
+                stats=stats_for(db, c.id, zone),
             )
         )
     return result
@@ -316,6 +320,7 @@ def suggest_customers(
 def customer_lookup(
     username: str,
     as_admin: bool = False,
+    time_zone: Optional[str] = Header(default=None, alias="X-Time-Zone"),
     pin: Optional[str] = Header(default=None, alias=PIN_HEADER),
     db: Session = Depends(get_db),
     user: Optional[User] = Depends(get_optional_user),
@@ -337,7 +342,7 @@ def customer_lookup(
         balance=totals_for(db, customer.id, "pending"),
         total_paid=totals_for(db, customer.id, "paid"),
         orders=orders,
-        stats=stats_for(db, customer.id),
+        stats=stats_for(db, customer.id, stats_zone(time_zone)),
         favorites=favorites_for(db, customer.id),
     )
 

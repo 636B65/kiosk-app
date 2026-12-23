@@ -2537,3 +2537,30 @@ def test_new_product_does_not_inherit_a_deleted_ones_history(client, admin_heade
 def test_report_ranges_are_bounded(client, admin_headers):
     assert client.get("/api/reports/sales-by-day?days=99999999999", headers=admin_headers).status_code == 422
     assert client.get("/api/reports/top-products?limit=0", headers=admin_headers).status_code == 422
+
+
+def test_customer_calendar_uses_browser_zone(client, products, admin_headers):
+    from datetime import datetime
+
+    from database import SessionLocal
+    from models import Order
+
+    order = client.post(
+        "/api/orders",
+        json={"customer_username": "localcalendar", "items": [{"product_id": products[0]["id"], "quantity": 1}]},
+    ).json()
+    with SessionLocal() as db:
+        db.get(Order, order["id"]).created_at = datetime(2026, 6, 30, 22, 30)
+        db.commit()
+
+    url = "/api/customers/localcalendar"
+    headers = {"X-Time-Zone": "Europe/Stockholm"}
+    stats = client.get(url, headers=headers).json()["stats"]
+    assert stats["orders_per_month"][0]["month"] == "2026-07"
+    assert stats["busiest_day"] == "Wed"
+    customers = client.get("/api/customers", headers={**admin_headers, **headers}).json()
+    assert next(c["stats"] for c in customers if c["username"] == "localcalendar") == stats
+    for extra in ({}, {"X-Time-Zone": "Not/AZone"}):
+        utc_stats = client.get(url, headers=extra).json()["stats"]
+        assert utc_stats["orders_per_month"][0]["month"] == "2026-06"
+        assert utc_stats["busiest_day"] == "Tue"
