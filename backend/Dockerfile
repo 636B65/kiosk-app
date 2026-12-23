@@ -5,6 +5,7 @@ WORKDIR /app
 # Pick up Debian security fixes released after the base image was built.
 RUN apt-get -o Acquire::Retries=5 update \
     && apt-get -o Acquire::Retries=5 upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

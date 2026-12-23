@@ -2,6 +2,10 @@ const API = {
     async request(path, options = {}) {
         const opts = { ...options };
         opts.headers = { ...(opts.headers || {}) };
+        if (path === "/customers" || path.startsWith("/customers/")) {
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (zone) opts.headers["X-Time-Zone"] = zone;
+        }
         if (opts.body && !(opts.body instanceof FormData)) {
             opts.headers["Content-Type"] = "application/json";
         }

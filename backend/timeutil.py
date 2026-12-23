@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 def utcnow() -> datetime:
@@ -10,3 +11,13 @@ def utcnow() -> datetime:
     deprecated ``datetime.utcnow()``.
     """
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def stats_zone(name: str | None) -> tzinfo:
+    """Group UTC orders by the browser's calendar, defaulting to UTC for older clients."""
+    if name and len(name) <= 128 and name.isascii():
+        try:
+            return ZoneInfo(name)
+        except (ValueError, ZoneInfoNotFoundError, OSError):
+            pass
+    return timezone.utc
