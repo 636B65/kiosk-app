@@ -9,8 +9,9 @@ const { chromium } = require("playwright");
 //     strict CSP does not disable any UI interaction.
 //   - kiosk + admin still work over HTTPS
 
-const HTTP = "http://localhost/";
-const HTTPS = "https://localhost";
+const host = process.env.SMOKE_HOST || "localhost";
+const HTTP = "http://" + host + "/";
+const HTTPS = "https://" + host;
 const executable = process.env.CHROMIUM_PATH || "/usr/bin/chromium";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "test-admin-password";
 
@@ -51,7 +52,7 @@ async function main() {
   const redirResp = await page.goto(HTTP, { waitUntil: "domcontentloaded" }).catch(() => null);
   const finalUrl = page.url();
   check(
-    redirResp && redirResp.request().redirectedFrom() && finalUrl.startsWith("https://"),
+    redirResp && redirResp.request().redirectedFrom() && finalUrl.startsWith(HTTPS + "/"),
     "http:// redirects to https (final URL " + finalUrl + ")"
   );
 

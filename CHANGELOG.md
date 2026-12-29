@@ -6,6 +6,16 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.8] - 2026-12-29
+
+### Fixed
+
+- Run the Docker smoke test on the frontend container's bridge address.
+  A runner already using port 443 can now test the real HTTP redirect, TLS
+  certificate, login and release metadata without a port conflict.
+- Update FastAPI to 0.168.4, Uvicorn to 0.58.0 and python-multipart to
+  0.0.37. Refresh Playwright, Ruff, mypy, the fuzz builder and Pages upload action.
+
 ## [1.6.7] - 2026-12-23
 
 ### Fixed
