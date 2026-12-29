@@ -585,22 +585,14 @@ input:focus, select:focus, textarea:focus {
     font-size: 0.9rem;
 }
 
-.lookup-input-wrap {
-    position: relative;
-}
-
 .lookup-suggestions {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 20;
+    max-height: 30vh;
+    overflow-y: auto;
     margin-top: 4px;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.15);
-    overflow: hidden;
     display: none;
 }
 

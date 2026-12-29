@@ -155,12 +155,24 @@ jobs:
           ADMIN_PASSWORD: smoke-test-password
         # No APP_VERSION/GIT_COMMIT on purpose: a plain build must still stamp the
         # CHANGELOG version and the checked-out commit (checked below).
-        run: docker compose up -d --build
+        # Test nginx on its bridge address so the runner can already use 80 or 443.
+        run: |
+          cat > docker-compose.override.yml <<'EOF'
+          services:
+            backend:
+              ports: !reset []
+            frontend:
+              ports: !reset []
+          EOF
+          docker compose up -d --build
+          host=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q frontend)")
+          test -n "$host"
+          echo "SMOKE_HOST=$host" >> "$GITHUB_ENV"
 
       - name: Wait for backend + frontend over TLS
         run: |
           for i in $(seq 1 60); do
-            code=$(curl -sk -o /dev/null -w "%{http_code}" https://localhost/api/health || true)
+            code=$(curl -sk -o /dev/null -w "%{http_code}" "https://$SMOKE_HOST/api/health" || true)
             if [ "$code" = "200" ]; then echo "frontend TLS healthy"; exit 0; fi
             sleep 3
           done
@@ -180,20 +192,20 @@ jobs:
         run: |
           version="$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
           expected="{\"version\": \"$version\", \"commit\": \"$GITHUB_SHA\"}"
-          front="$(curl -skf https://localhost/version.json)"
+          front="$(curl -skf "https://$SMOKE_HOST/version.json")"
           echo "frontend: $front"
           [ "$front" = "$expected" ] || { echo "version.json != $expected"; exit 1; }
-          token="$(curl -skf https://localhost/api/auth/login -H 'Content-Type: application/json' \
+          token="$(curl -skf "https://$SMOKE_HOST/api/auth/login" -H 'Content-Type: application/json' \
             -d "{\"username\": \"admin\", \"password\": \"$ADMIN_PASSWORD\"}" | jq -r .access_token)"
-          back="$(curl -skf https://localhost/api/system/status -H "Authorization: Bearer $token" | jq -c '{version, commit}')"
+          back="$(curl -skf "https://$SMOKE_HOST/api/system/status" -H "Authorization: Bearer $token" | jq -c '{version, commit}')"
           echo "backend: $back"
           [ "$back" = "$(jq -c . <<<"$expected")" ] || { echo "backend release info != $expected"; exit 1; }
-          curl -skf https://localhost/CHANGELOG.md | head -n 1 | grep -q '^# Changelog' || { echo "CHANGELOG.md not served"; exit 1; }
+          curl -skf "https://$SMOKE_HOST/CHANGELOG.md" | head -n 1 | grep -q '^# Changelog' || { echo "CHANGELOG.md not served"; exit 1; }
 
       - name: Verify HTTP 80 -> HTTPS 443 redirect
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/)
-          loc=$(curl -s -I http://localhost/ | grep -i '^location:' | tr -d '\r')
+          code=$(curl -s -o /dev/null -w "%{http_code}" "http://$SMOKE_HOST/")
+          loc=$(curl -s -I "http://$SMOKE_HOST/" | grep -i '^location:' | tr -d '\r')
           test "$code" = "301" || { echo "expected 301, got $code"; exit 1; }
           echo "port 80 redirects with $code -> $loc"
 

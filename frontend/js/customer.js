@@ -532,11 +532,9 @@ const Kiosk = {
             <form id="lookup-form">
                 <div class="form-group">
                     <label>Username</label>
-                    <div class="lookup-input-wrap">
-                        <input id="lk-username" autocomplete="off" required
-                               data-action-input="kiosk-lookup-suggest">
-                        <div id="lk-suggestions" class="lookup-suggestions"></div>
-                    </div>
+                    <input id="lk-username" autocomplete="off" required
+                           data-action-input="kiosk-lookup-suggest">
+                    <div id="lk-suggestions" class="lookup-suggestions"></div>
                 </div>
                 <div class="form-group" id="lk-pin-group" hidden>
                     <label for="lk-pin">PIN</label>
@@ -571,23 +569,23 @@ const Kiosk = {
     async suggestLookup(inputEl) {
         const value = inputEl.value.trim();
         const box = document.getElementById("lk-suggestions");
-        if (!box) return;
-        if (!value) {
-            this.clearSuggestions();
-            return;
-        }
-        clearTimeout(this.suggestTimer);
-        this.suggestTimer = setTimeout(async () => {
+        this.clearSuggestions();
+        if (!box || !value) return;
+        // An older request can finish after a new search or a PIN prompt.
+        const timer = setTimeout(async () => {
             try {
                 const list = await API.get(`/customers/suggest?q=${encodeURIComponent(value)}`);
-                this.renderSuggestions(box, list);
+                if (timer === this.suggestTimer && box.isConnected) this.renderSuggestions(box, list);
             } catch {
-                this.clearSuggestions();
+                if (timer === this.suggestTimer && box.isConnected) this.clearSuggestions();
             }
         }, 180);
+        this.suggestTimer = timer;
     },
 
     clearSuggestions() {
+        clearTimeout(this.suggestTimer);
+        this.suggestTimer = null;
         const box = document.getElementById("lk-suggestions");
         if (box) {
             box.innerHTML = "";
