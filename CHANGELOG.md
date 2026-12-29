@@ -10,6 +10,8 @@ stay backwards compatible, **PATCH** for bug and security fixes only.
 
 ### Fixed
 
+- Keep the payment lookup button and PIN field accessible when username
+  suggestions appear. Ignore late replies from earlier searches.
 - Run the Docker smoke test on the frontend container's bridge address.
   A runner already using port 443 can now test the real HTTP redirect, TLS
   certificate, login and release metadata without a port conflict.

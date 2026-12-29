@@ -365,8 +365,15 @@ server.listen(PORT, async () => {
       await page.locator("#modal-overlay button", { hasText: "Look up user" }).click();
       await page.waitForSelector("#lookup-form");
       await page.fill("#lk-username", "alice");
-      await page.locator("#lookup-form button[type=submit]").click();
-      await page.waitForTimeout(800);
+      // A slow tap must still reach the submit button after suggestions open.
+      await page.waitForSelector("#lk-suggestions .lookup-suggestion");
+      const submit = page.locator("#lookup-form button[type=submit]");
+      if (!(await submit.evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }))) throw new Error("suggestions cover the lookup button");
+      await submit.click();
+      await page.waitForSelector(".history-order-total");
       const text = await page.locator("#modal-overlay").textContent();
       if (!text.includes("Order #")) throw new Error("lookup after buy did not show history");
       await page.locator("#modal-overlay button", { hasText: "Close" }).click();
