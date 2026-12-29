@@ -414,7 +414,7 @@ server.listen(PORT, async () => {
       await page.waitForSelector("#lookup-form");
       await page.fill("#lk-username", "alice");
       await page.locator("#lookup-form button[type=submit]").click();
-      await page.waitForTimeout(800);
+      await page.waitForSelector("#modal-overlay .history-order-total");
       const modal = page.locator("#modal-overlay");
       const text = await modal.textContent();
       if (!text.includes("Order #")) throw new Error("no history");
@@ -434,7 +434,7 @@ server.listen(PORT, async () => {
       const suggestion = await page.locator(".lookup-suggestion").first().textContent();
       if (!(suggestion || "").includes("alice")) throw new Error("expected 'alice' suggestion, got: " + suggestion);
       await page.locator(".lookup-suggestion", { hasText: "alice" }).click();
-      await page.waitForTimeout(800);
+      await page.waitForSelector("#modal-overlay .history-order-total");
       const text = await page.locator("#modal-overlay").textContent();
       if (!text.includes("Order #")) throw new Error("pick did not trigger lookup");
       return `suggestion "${suggestion}" picked`;
@@ -605,7 +605,7 @@ server.listen(PORT, async () => {
 
     await step("admin: view customer history from admin", async () => {
       await page.locator(".view-customer").first().click();
-      await page.waitForTimeout(600);
+      await page.waitForSelector("#modal-overlay .history-order");
       const modal = page.locator("#modal-overlay");
       const text = await modal.textContent();
       if (!text.includes("Order #")) throw new Error("no history modal");
@@ -626,7 +626,7 @@ server.listen(PORT, async () => {
 
     await step("admin: reports show outstanding cleared", async () => {
       await page.goto(`http://127.0.0.1:${PORT}/#admin/reports`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(700);
+      await page.waitForSelector('#admin-main-container [data-action="admin-export-reports-csv"]');
       const text = await page.locator("#admin-main-container").textContent();
       if (!text.includes("Outstanding")) throw new Error("no outstanding in reports");
       if (!text.includes("Customer insights") || !text.includes("Top customers today")) {
@@ -681,7 +681,7 @@ server.listen(PORT, async () => {
       await page.waitForSelector("#lookup-form");
       await page.fill("#lk-username", "alice");
       await page.locator("#lookup-form button[type=submit]").click();
-      await page.waitForTimeout(700);
+      await page.waitForSelector("#modal-overlay .history-order-total");
       const text = await page.locator("#modal-overlay").textContent();
       if (!text.includes("No outstanding balance")) throw new Error("balance not zero");
       await page.locator("#modal-overlay button", { hasText: "Close" }).click();
