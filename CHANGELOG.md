@@ -6,6 +6,16 @@ From 1.1.0 on, versions follow [Semantic Versioning](https://semver.org/): **MAJ
 changes that break existing installations or API clients, **MINOR** for new features that
 stay backwards compatible, **PATCH** for bug and security fixes only.
 
+## [1.6.9] - 2027-01-02
+
+### Fixed
+
+- Update FastAPI to 0.170.1 and httpx2 to 2.18.4. Refresh the backend
+  Python and ClusterFuzzLite builder image digests.
+
+Checks: 106 backend tests, ruff, mypy, JavaScript syntax and the full
+browser suite.
+
 ## [1.6.8] - 2026-12-29
 
 ### Fixed
